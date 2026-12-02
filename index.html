@@ -1119,8 +1119,9 @@ window.MF_ASSETS={};
     (pkg.defects || []).forEach((d) => {
       if (d.sev === "" || d.sev == null || +d.sev < 1) issues.push("Defect " + d.key + " – severity 1–3 needed");
       if (!d.desc) issues.push("Defect " + d.key + " – description needed");
-      if (!d.photo && !d.auto) issues.push("Defect " + d.key + " – close-up photo needed");
-      if (+d.sev >= 2 && !d.photo2 && !d.auto) issues.push("Defect " + d.key + " – context photo needed (Sev " + d.sev + ")");
+      const lightPt = /^7\./.test(d.point || ""); // v1.9.5: aviation light defects close without close-up / context photo
+      if (!d.photo && !d.auto && !lightPt) issues.push("Defect " + d.key + " – close-up photo needed");
+      if (+d.sev >= 2 && !d.photo2 && !d.auto && !lightPt) issues.push("Defect " + d.key + " – context photo needed (Sev " + d.sev + ")");
       if (STRUCTURAL(pkg.form, d.point) && !d.face && !d.member) issues.push("Defect " + d.key + " – face / member location needed");
     });
     // required standard photos: every slot in the photo record except live-line ones when not done
@@ -1281,7 +1282,7 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
     });
     if (L.kind === "night") {
       const r = pkg.row || {}, s = num(r.sev) !== null ? +r.sev : nightSuggest(r);
-      if (s >= 1) out.push(Object.assign({ rec: "" }, old.N || {}, { key: "N", point: "Night", pos: "", component: "Aviation light / visible discharge", sev: s, result: "N", desc: r.remarks || "Night patrol defect", photo: r.photo || "", auto: true, source: "CHK-06", pointId: "06-" + pkg.structure }));
+      if (s >= 1) out.push(Object.assign({ rec: "" }, old.N || {}, { key: "N", point: "Night", pos: "", component: "Aviation light / visible discharge", sev: s, result: "N", desc: r.remarks || (r.lit === "✗" ? "Aviation obstruction light not lit during the night patrol" : r.flash === "✗" ? "Aviation obstruction light lit but not flashing as designed during the night patrol" : "Night patrol defect"), photo: r.photo || "", auto: true, source: "CHK-06", pointId: "06-" + pkg.structure }));
       (pkg.spans || []).forEach((x, i) => { if (+x.sev >= 1) out.push(Object.assign({ rec: "" }, old["S/" + i] || {}, { key: "S/" + i, point: "Span", pos: x.from + "-" + x.to, component: "Conductor marking lights in span", sev: +x.sev, result: "N", desc: (x.remarks || "") + " – " + (x.notWorking || 0) + " of " + (x.n || "?") + " lights not working", photo: x.photo || "", auto: true, source: "CHK-06", pointId: "06-SPAN/" + x.from + "-" + x.to })); });
     }
     pkg.defects = out;
@@ -1312,7 +1313,10 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
       });
     } else {
       ["fitted", "lit", "flash", "glow1", "glow2", "jglow", "aud"].forEach((k) => { if (!r[k]) out.push(k + " – not recorded"); });
-      if (logSev(pkg) >= 1 && !r.photo && !(pkg.spans || []).some((x) => x.photo)) out.push("Defect photo needed");
+      // v1.9.5 (Chief 02-Dec): a light that is not working cannot be photographed at night – no photo needed for light defects.
+      // A photo is still asked only for visible glow or audible discharge.
+      const discharge = [r.glow1, r.glow2, r.jglow].includes("Glow") || r.aud === "Aud.";
+      if (discharge && !r.photo && !(pkg.spans || []).some((x) => x.photo)) out.push("Defect photo needed");
     }
     return out;
   }
@@ -2173,7 +2177,7 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
   const isGen = (form) => !!(DEFS[form] && DEFS[form].generic);
   const TOWERS = (window.MF_TOWERS || []).slice();
     const TW = Object.fromEntries(TOWERS.map((t) => [t.id, t]));
-  const APP_VERSION = "1.9.4";
+  const APP_VERSION = "1.9.5";
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   /** Oman time (UTC+4, no daylight saving) as "YYYY-MM-DD HH:MM:SS", whatever the device clock zone. */
