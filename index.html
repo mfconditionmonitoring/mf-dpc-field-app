@@ -2177,7 +2177,7 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
   const isGen = (form) => !!(DEFS[form] && DEFS[form].generic);
   const TOWERS = (window.MF_TOWERS || []).slice();
     const TW = Object.fromEntries(TOWERS.map((t) => [t.id, t]));
-  const APP_VERSION = "1.9.5";
+  const APP_VERSION = "1.9.6";
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   /** Oman time (UTC+4, no daylight saving) as "YYYY-MM-DD HH:MM:SS", whatever the device clock zone. */
@@ -4160,8 +4160,12 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
   const hasList = (a) => !!(a && Array.isArray(a.todo));
   const firstName = (id) => { const t = ((config && config.team) || []).find((x) => x.id === id); return t ? t.name.split(" ")[0] : id || ""; };
   /* not started = todo; unfinished = some data but not all (prog, below 100 %); completed = everything else */
-  const unfin = (a) => (a.prog || []).filter((x) => x[2] < 100);
-  const leftIds = (a) => (hasList(a) ? a.todo.concat(unfin(a).map((x) => x[0])) : []);
+  // v1.9.6 (Chief 02-Dec): a tower the team pressed Complete moves to the Completed list only – never also In progress.
+  const actForm = (a) => Object.keys(FORM_TITLE).find((k) => jobCode(Core.formCode(k)) === a.code || jobCode(k) === a.code) || "";
+  const pressedDone = (a, id) => { const f = actForm(a), st = f ? statusFor(id, f) : null; return !!(st && st.status === "complete"); };
+  const todoOf = (a) => (a.todo || []).filter((id) => !pressedDone(a, id));
+  const unfin = (a) => (a.prog || []).filter((x) => x[2] < 100 && !pressedDone(a, x[0]));
+  const leftIds = (a) => (hasList(a) ? todoOf(a).concat(unfin(a).map((x) => x[0])) : []);
   function unitsOf(a) { const f = Object.keys(FORM_TITLE).find((k) => jobCode(Core.formCode(k)) === a.code || jobCode(k) === a.code) || "";
     if (isAssetForm(f)) return ((config.assets || {})[f] || []).map((x) => x.id);
     return TOWERS.map((t) => t.id); }
@@ -4171,10 +4175,10 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
     const U = unfin(a), Ls = new Set(leftIds(a)), D = unitsOf(a).filter((id) => !Ls.has(id));
     const btn = (k, t, n) => `<button class="btn sm${leftShow === k ? " pri" : ""}" data-lshow="${k}"${n ? "" : " disabled"}>${t} (${n})</button>`;
     let list = "";
-    if (leftShow === "new") list = `<div class="lft">${a.todo.map((id) => `<button class="chip" data-left="${esc(id)}" data-lf="${esc(a.code)}">${esc(id)}</button>`).join("")}</div>`;
-    if (leftShow === "unf") list = `<div class="lft">${U.map((x) => `<button class="chip pg" data-left="${esc(x[0])}" data-lf="${esc(a.code)}">${esc(x[0])} · ${x[2]}%</button>`).join("")}</div><div class="muted" style="font-size:12px">Started but some points are still empty. Tap a tower, then Start inspection to open it.</div>`;
+    if (leftShow === "new") list = `<div class="lft">${todoOf(a).map((id) => `<button class="chip" data-left="${esc(id)}" data-lf="${esc(a.code)}">${esc(id)}</button>`).join("")}</div>`;
+    if (leftShow === "unf") list = `<div class="lft">${U.map((x) => `<button class="chip pg" data-left="${esc(x[0])}" data-lf="${esc(a.code)}">${esc(x[0])} · ${x[2]}%</button>`).join("")}</div><div class="muted" style="font-size:12px">Started, not yet pressed Complete. Tap a tower, then Start inspection to open it.</div>`;
     if (leftShow === "done") list = `<div class="lft">${D.map((id) => `<span class="chip dn">${esc(id)}</span>`).join("")}</div>`;
-    return `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${btn("new", "Not started", a.todo.length)}${btn("unf", "Unfinished", U.length)}${btn("done", "Completed", D.length)}</div>${list}`;
+    return `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${btn("new", "Not started", todoOf(a).length)}${btn("unf", "In progress", U.length)}${btn("done", "Completed", D.length)}</div>${list}`;
   }
   document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("[data-lshow]"); if (!b) return; ev.preventDefault(); leftShow = leftShow === b.dataset.lshow ? "" : b.dataset.lshow; try { renderNfJob($("#nf").value); } catch (x) {} });
   document.addEventListener("click", (ev) => {
@@ -4520,7 +4524,7 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
         <span class="days ${late ? "late" : ""}">⏳ ${left} day${left === 1 ? "" : "s"} left</span><div class="reg">Registers ${J.reg}%</div></div></div>
       <div class="acts">${J.acts.map((a) => `<div class="a ${a.code === sel ? "me" : ""}"><div class="h"><b>${esc(a.code)}</b> ${esc(a.title)} <span class="w">${a.w}%</span><span class="pc" style="color:${col(a.field)}">${a.field}%</span></div>
         <div class="bb"><i style="width:${Math.min(100, a.field)}%;background:${col(a.field)}"></i></div>
-        <div class="ft"><span>${hasList(a) ? (leftIds(a).length ? [a.todo.length ? a.todo.length + " not started" : "", unfin(a).length ? unfin(a).length + " unfinished" : ""].filter(Boolean).join(" · ") : "✅ Done") : a.left ? a.left + " " + esc(a.unit) + " left" : "✅ Done"}</span><span>${!hasList(a) && a.left && left ? "<b>" + Math.ceil(a.left / left) + "</b> per day" : ""}</span></div></div>`).join("")}</div>`;
+        <div class="ft"><span>${hasList(a) ? (leftIds(a).length ? [todoOf(a).length ? todoOf(a).length + " not started" : "", unfin(a).length ? unfin(a).length + " in progress" : ""].filter(Boolean).join(" · ") : "✅ Done") : a.left ? a.left + " " + esc(a.unit) + " left" : "✅ Done"}</span><span>${!hasList(a) && a.left && left ? "<b>" + Math.ceil(a.left / left) + "</b> per day" : ""}</span></div></div>`).join("")}</div>`;
   }
   function renderNfJob(f) {
     const el = $("#nfjob"), J = jobOf(); if (!el) return;
@@ -4568,18 +4572,21 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
       }
       all = want;
     }
-    const rows = [], removable = []; let waiting = 0;
+    const rows = [], rowsDone = [], removable = []; let waiting = 0;
     for (const p of all) {
       const def = DEFS[p.form], ev = Core.evaluate(p, def, structOf(p.form, p.structure) || TW[p.structure]);
       const total = def ? (def.items.length + def.legs.length + def.phases.length + (def.positions || []).length + (def.grids || []).reduce((a, g) => a + g.rows.filter((r) => !r.free).length, 0)) || 1 : 1;
       const pct = Math.round(100 * ev.counts.checked / total), pend = await pendingCount(p); waiting += pend;
       if (!pend && (p.status === "complete" || p.heldBy)) removable.push(p);
       const st = p.heldBy ? '<span class="pill s2">With ' + esc(p.heldBy.split(" (")[0]) + "</span>" : p.status === "complete" ? '<span class="pill ok">Complete</span>' : '<span class="pill">In progress</span>';
-      rows.push(`<div class="it" data-open="${esc(p.id)}"><div class="t">${esc(p.structure)}</div><div class="grow"><div><b>${esc(Core.formCode(p.form))}</b> ${st} ${ev.highest ? `<span class="pill s${ev.highest}">Sev ${ev.highest}</span>` : ""} ${reviewPill(p)}</div>
+      (p.status === "complete" ? rowsDone : rows).push(`<div class="it" data-open="${esc(p.id)}"><div class="t">${esc(p.structure)}</div><div class="grow"><div><b>${esc(Core.formCode(p.form))}</b> ${st} ${ev.highest ? `<span class="pill s${ev.highest}">Sev ${ev.highest}</span>` : ""} ${reviewPill(p)}</div>
         <div class="muted">${def ? ev.counts.checked + "/" + total + " points" : esc((LOGF[p.form] || {}).title || "")} – ${ev.photos.length} photos – ${(p.defects || []).length} defects</div><div class="bar"><i style="width:${pct}%"></i></div>
         <div class="sy ${pend ? "up" : "ok"}">${pend ? "⇡ " + pend + " waiting for signal" : "✓ Saved to office"}${pend ? "" : ` <button class="lnk" data-rm="${esc(p.id)}">Remove from phone</button>`}</div></div></div>`);
     }
-    el.innerHTML = rows.join("") || (findQ.q || findQ.st ? '<div class="empty">No match on this phone.</div>' : '<div class="empty">No inspections on this phone.</div>');
+    // v1.9.6 (Chief 02-Dec): two lists – In progress to work on, Completed folded away below.
+    const none = findQ.q || findQ.st ? "No match on this phone." : "Nothing in progress – start the next tower.";
+    el.innerHTML = `<h3 style="margin:8px 0 4px">In progress (${rows.length})</h3>` + (rows.join("") || `<div class="empty">${none}</div>`)
+      + (rowsDone.length ? `<details style="margin-top:10px"${findQ.st === "done" ? " open" : ""}><summary style="font-weight:700;padding:6px 0;cursor:pointer">✅ Completed (${rowsDone.length}) – tap to show</summary>${rowsDone.join("")}</details>` : "");
     el.querySelectorAll("[data-open]").forEach((x) => (x.onclick = (e) => { if (!e.target.closest("[data-rm]")) openInsp(x.dataset.open); }));
     el.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation(); const p = all.find((x) => x.id === b.dataset.rm); if (!p) return;
