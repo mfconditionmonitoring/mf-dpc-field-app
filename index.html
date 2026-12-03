@@ -2177,7 +2177,7 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
   const isGen = (form) => !!(DEFS[form] && DEFS[form].generic);
   const TOWERS = (window.MF_TOWERS || []).slice();
     const TW = Object.fromEntries(TOWERS.map((t) => [t.id, t]));
-  const APP_VERSION = "1.9.6";
+  const APP_VERSION = "1.9.7";
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   /** Oman time (UTC+4, no daylight saving) as "YYYY-MM-DD HH:MM:SS", whatever the device clock zone. */
@@ -3181,10 +3181,10 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
     const issues = Core.check(cur, def, tw);
     const d = towerDist(tw);
     pane.innerHTML = `<div class="card"><h2>${issues.length ? issues.length + " item(s) open" : "Ready to complete"}</h2>${issues.length ? `<ul class="issues">${issues.slice(0, 60).map((i) => `<li>${esc(i)}</li>`).join("")}</ul>${issues.length > 60 ? "<p>…</p>" : ""}` : '<p style="color:var(--ok)"><b>All points, defects and photos are done.</b></p>'}
-      ${d != null && d > 300 ? `<p style="color:var(--bad)"><b>GPS shows ${d} m from ${esc(cur.structure)}.</b></p>` : ""}</div>
-      <div class="card"><div class="row"><button class="btn pri grow" id="gDone" ${issues.length ? "disabled" : ""}>Mark ${esc(cur.structure)} complete</button></div>
+      ${issues.length ? '<p class="muted">You can complete now – open items go to the office with the record.</p>' : ""}</div>
+      <div class="card"><div class="row"><button class="btn pri grow" id="gDone">Mark ${esc(cur.structure)} complete</button></div>
         <div class="row" style="margin-top:8px"><button class="btn grow" id="gLater">Save and close</button></div></div>`;
-    $("#gDone").onclick = async () => { if (!cur.header.timeTo) cur.header.timeTo = nowHM(); completeRecord(); await dbPut("insp", cur); syncNow(false); toast(cur.structure + " complete"); home(); };
+    $("#gDone").onclick = async () => { if (issues.length && !confirm("Complete " + cur.structure + " now?\n" + issues.length + " item(s) still open – the office will close them.")) return; cur.openAtComplete = issues.slice(0, 200); if (!cur.header.timeTo) cur.header.timeTo = nowHM(); completeRecord(); await dbPut("insp", cur); syncNow(false); toast(cur.structure + " complete"); home(); };
     $("#gLater").onclick = saveClose;
   }
 
@@ -3594,12 +3594,13 @@ MsgBox n & " PDF file(s) made under " & here, 64, "MF-DPC-132"
   function logFinish(pane, L, issues) {
     const tw = TW[cur.structure] || {};
     pane.innerHTML = `<div class="card"><h2>Completeness check</h2>${issues.length ? `<ul class="issues">${issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : '<p style="color:#1e8e3e"><b>Complete.</b></p>'}</div>
-      <div class="card"><div class="row"><button class="btn pri grow" id="lDone" ${issues.length ? "disabled" : ""}>Structure complete – send</button></div>
-      ${tw.next ? `<div class="row" style="margin-top:8px"><button class="btn acc grow" id="lNext" ${issues.length ? "disabled" : ""}>Complete and go to ${esc(tw.next)} ›</button></div>` : ""}
+      <div class="card"><div class="row"><button class="btn pri grow" id="lDone">Structure complete – send</button></div>
+      ${tw.next ? `<div class="row" style="margin-top:8px"><button class="btn acc grow" id="lNext">Complete and go to ${esc(tw.next)} ›</button></div>` : ""}
       <div class="row" style="margin-top:8px"><button class="btn warn sm" id="lDel">Delete this record</button></div></div>`;
-    const done = async () => { completeRecord(); await dbPut("insp", cur); syncNow(false); };
-    $("#lDone").onclick = async () => { await done(); toast(cur.structure + " complete"); home(); };
-    if ($("#lNext")) $("#lNext").onclick = async () => { const form = cur.form, nx = tw.next; await done(); const p = stampNew(await newLogRow(form, nx), "", true); await dbPut("insp", p); toast(nx + " started"); openInsp(p.id); };
+    const done = async () => { cur.openAtComplete = issues.slice(0, 200); completeRecord(); await dbPut("insp", cur); syncNow(false); };   // v1.9.7: complete with open items, no GPS or site gate
+    const ok = () => !issues.length || confirm("Complete " + cur.structure + " now?\n" + issues.length + " item(s) still open – the office will close them.");
+    $("#lDone").onclick = async () => { if (!ok()) return; await done(); toast(cur.structure + " complete"); home(); };
+    if ($("#lNext")) $("#lNext").onclick = async () => { if (!ok()) return; const form = cur.form, nx = tw.next; await done(); const p = stampNew(await newLogRow(form, nx), "", true); await dbPut("insp", p); toast(nx + " started"); openInsp(p.id); };
     $("#lDel").onclick = async () => { if (!confirm("Delete this record and its photos from the tablet?")) return; for (const k of Object.keys(cur.photos)) await dbDel("photos", cur.id + "/" + k); await dbDel("insp", cur.id); home(); };
   }
 
